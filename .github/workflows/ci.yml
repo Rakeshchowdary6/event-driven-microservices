@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: test_db
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test_pass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Build producer service
+        run: mvn -B clean package -DskipTests
+        working-directory: service-producer
+
+      - name: Test producer service
+        run: mvn -B test
+        working-directory: service-producer
+
+      - name: Build consumer service
+        run: mvn -B clean package -DskipTests
+        working-directory: service-consumer
+
+      - name: Test consumer service
+        run: mvn -B test
+        working-directory: service-consumer
+
+      - name: Build Docker images
+        run: |
+          docker build -t event-producer:${{ github.sha }} service-producer/
+          docker build -t event-consumer:${{ github.sha }} service-consumer/
